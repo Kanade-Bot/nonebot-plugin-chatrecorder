@@ -1,3 +1,7 @@
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
 import nonebot
 import pytest
 from nonebot.adapters.console import Adapter as ConsoleAdapter
@@ -12,28 +16,35 @@ from nonebot.adapters.qq import Adapter as QQAdapter
 from nonebot.adapters.satori import Adapter as SatoriAdapter
 from nonebot.adapters.telegram import Adapter as TelegramAdapter
 from nonebug import NONEBOT_INIT_KWARGS, App
-from sqlalchemy import StaticPool, delete
+from sqlalchemy import NullPool, delete
 
 
 def pytest_configure(config: pytest.Config) -> None:
+    # ORM disposes its engine after schema sync, so an in-memory database is lost.
+    tmpdir = TemporaryDirectory()
+    config.add_cleanup(tmpdir.cleanup)
+    sqlite_path = Path(tmpdir.name) / "test.db"
     config.stash[NONEBOT_INIT_KWARGS] = {
-        "sqlalchemy_database_url": "sqlite+aiosqlite:///:memory:",
-        "sqlalchemy_engine_options": {"poolclass": StaticPool},
+        "sqlalchemy_database_url": os.getenv(
+            "CHATRECORDER_TEST_DATABASE_URL",
+            f"sqlite+aiosqlite:///{sqlite_path.as_posix()}",
+        ),
+        "sqlalchemy_engine_options": {"poolclass": NullPool},
+        "localstore_data_dir": Path(tmpdir.name) / "data",
+        "localstore_cache_dir": Path(tmpdir.name) / "cache",
+        "localstore_config_dir": Path(tmpdir.name) / "config",
         "alembic_startup_check": False,
+        "console_headless_mode": True,
         "driver": "~fastapi+~websockets+~httpx",
     }
 
 
 @pytest.fixture
 async def app():
-    nonebot.require("nonebot_plugin_chatrecorder")
-
-    from nonebot_plugin_orm import get_session, init_orm
+    from nonebot_plugin_orm import get_session
     from nonebot_plugin_uninfo.orm import BotModel, SceneModel, SessionModel, UserModel
 
     from nonebot_plugin_chatrecorder.model import MessageRecord
-
-    await init_orm()
 
     yield App()
 
@@ -60,3 +71,4 @@ def after_nonebot_init(after_nonebot_init: None):
     driver.register_adapter(QQAdapter)
     driver.register_adapter(SatoriAdapter)
     driver.register_adapter(TelegramAdapter)
+    nonebot.require("nonebot_plugin_chatrecorder")

@@ -18,8 +18,9 @@ from typing_extensions import override
 
 from ..config import plugin_config
 from ..message import (
+    JsonMsg,
     MessageDeserializer,
-    MessageSerializer,
+    ModelMessageSerializer,
     register_deserializer,
     register_serializer,
     serialize_message,
@@ -28,7 +29,8 @@ from ..model import MessageRecord
 from ..utils import record_type, remove_timezone
 
 try:
-    from nonebot.adapters.dodo import Bot, Message, MessageEvent
+    from nonebot.adapters.dodo import Bot, Message, MessageEvent, models
+    from nonebot.adapters.dodo import message as segments
     from nonebot.adapters.dodo.models import MessageReturn
 
     adapter = SupportAdapter.dodo
@@ -98,14 +100,46 @@ try:
                 db_session.add(record)
                 await db_session.commit()
 
-    class Serializer(MessageSerializer[Message]):
+    class Serializer(ModelMessageSerializer[Message]):
         pass
 
     class Deserializer(MessageDeserializer[Message]):
+        # DoDo's base MessageSegment is abstract. Media segments also wrap
+        # a typed message body, which needs rebuilding after a JSON round trip.
+        _segments = {
+            "text": segments.TextSegment,
+            "at_user": segments.AtUserSegment,
+            "at_role": segments.AtRoleSegment,
+            "at_all": segments.AtAllSegment,
+            "channel_link": segments.ChannelLinkSegment,
+            "reference": segments.ReferenceSegment,
+        }
+        _bodies = {
+            "picture": models.PictureMessage,
+            "video": models.VideoMessage,
+            "share": models.ShareMessage,
+            "file": models.FileMessage,
+            "card": models.CardMessage,
+            "red_packet": models.RedPacketMessage,
+        }
+
         @classmethod
         @override
         def get_message_class(cls) -> type[Message]:
             return Message
+
+        @classmethod
+        @override
+        def deserialize(cls, msg: JsonMsg) -> Message:
+            result = Message()
+            for seg in msg:
+                kind, data = seg["type"], seg["data"]
+                if kind in cls._bodies:
+                    body = cls._bodies[kind].model_validate(data[kind])
+                    result.extend(Message.from_message_body(body))
+                else:
+                    result.append(cls._segments[kind](kind, data))
+            return result
 
     register_serializer(adapter, Serializer)
     register_deserializer(adapter, Deserializer)

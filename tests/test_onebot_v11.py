@@ -7,6 +7,7 @@ from nonebot.adapters.onebot.v11 import (
     Bot,
     GroupMessageEvent,
     Message,
+    MessageSegment,
     PrivateMessageEvent,
 )
 from nonebot.adapters.onebot.v11.event import Sender
@@ -14,6 +15,22 @@ from nonebug.app import App
 from pydantic import create_model
 
 from .utils import check_record
+
+
+def test_media_cache_preserves_original_message():
+    from nonebot_plugin_chatrecorder import serialize_message
+    from nonebot_plugin_chatrecorder.consts import IMAGE_CACHE_DIR
+
+    message = Message("回应是") + MessageSegment.image(b"image")
+    original = message.copy()
+    node = Message(MessageSegment.node_custom(123, "Bot", message))
+    stored = serialize_message("OneBot V11", node)
+    assert message == original
+    assert stored[0]["data"]["content"] == serialize_message("OneBot V11", message)
+    assert message == original
+    (cached,) = IMAGE_CACHE_DIR.glob("*.cache")
+    assert cached.read_bytes() == b"image"
+    assert stored[0]["data"]["content"][1]["data"]["file"] == cached.resolve().as_uri()
 
 
 def fake_group_message_event(**field) -> GroupMessageEvent:

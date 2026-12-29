@@ -105,47 +105,37 @@ try:
                 db_session.add(record)
                 await db_session.commit()
 
-    def cache_b64_msg(msg: Message):
-        for seg in msg:
-            if seg.type == "image":
-                cache_b64_msg_seg(seg, IMAGE_CACHE_DIR)
-            elif seg.type == "record":
-                cache_b64_msg_seg(seg, RECORD_CACHE_DIR)
-            elif seg.type == "video":
-                cache_b64_msg_seg(seg, VIDEO_CACHE_DIR)
-
-    def cache_b64_msg_seg(seg: MessageSegment, cache_dir: Path):
-        def replace_seg_file(path: Path):
-            seg.data["file"] = f"file:///{path.resolve()}"
-
-        file = seg.data.get("file", "")
-        if not file or not file.startswith("base64://"):
-            return
-
-        data = base64.b64decode(file.replace("base64://", ""))
-        hash = hashlib.md5(data).hexdigest()
-        filename = f"{hash}.cache"
-        cache_file_path = cache_dir / filename
-        cache_files = [f.name for f in cache_dir.iterdir() if f.is_file()]
-        if filename in cache_files:
-            replace_seg_file(cache_file_path)
-        else:
-            with cache_file_path.open("wb") as f:
-                f.write(data)
-            replace_seg_file(cache_file_path)
+    def _cache_file(file: str, cache_dir: Path) -> str:
+        content = base64.b64decode(file.removeprefix("base64://"))
+        path = cache_dir / f"{hashlib.md5(content).hexdigest()}.cache"
+        if not path.is_file():
+            path.write_bytes(content)
+        return path.resolve().as_uri()
 
     class Serializer(MessageSerializer[Message]):
+        _cache_dirs = {
+            "image": IMAGE_CACHE_DIR,
+            "record": RECORD_CACHE_DIR,
+            "video": VIDEO_CACHE_DIR,
+        }
+
         @classmethod
         @override
         def serialize(cls, msg: Message) -> JsonMsg:
-            cache_b64_msg(msg)
-            return [{"type": seg.type, "data": cls._serialize_data(seg.data)} for seg in msg]
+            return [{"type": seg.type, "data": cls._serialize_data(seg)} for seg in msg]
 
         @classmethod
-        def _serialize_data(cls, data: dict) -> dict:
-            # 合并转发消息的 node 段中嵌套着 Message 对象，
-            # 直接存储会导致 json 序列化失败
-            return {k: cls.serialize(v) if isinstance(v, Message) else v for k, v in data.items()}
+        def _serialize_data(cls, seg: MessageSegment) -> dict:
+            # 合并转发消息的 node 段中可能嵌套 Message。只修改入库副本。
+            data = {
+                k: cls.serialize(v) if isinstance(v, Message) else v
+                for k, v in seg.data.items()
+            }
+            cache_dir = cls._cache_dirs.get(seg.type)
+            file = data.get("file")
+            if cache_dir and isinstance(file, str) and file.startswith("base64://"):
+                data["file"] = _cache_file(file, cache_dir)
+            return data
 
     class Deserializer(MessageDeserializer[Message]):
         @classmethod

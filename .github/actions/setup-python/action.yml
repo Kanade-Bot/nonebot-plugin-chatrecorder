@@ -1,5 +1,5 @@
 name: Setup Python
-description: Setup Python
+description: Install uv and sync the locked test environment
 
 inputs:
   python-version:
@@ -10,10 +10,9 @@ inputs:
 runs:
   using: "composite"
   steps:
-    - name: setup python
-      uses: actions/setup-python@v4
+    - uses: astral-sh/setup-uv@v10
       with:
         python-version: ${{ inputs.python-version }}
 
-    - name: Setup Poetry
-      uses: Gr1N/setup-poetry@v8
+    - run: uv sync --locked
+      shell: bash

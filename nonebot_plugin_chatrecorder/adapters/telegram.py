@@ -1,3 +1,4 @@
+from copy import deepcopy
 from datetime import datetime, timezone
 from typing import Any
 
@@ -19,8 +20,9 @@ from typing_extensions import override
 
 from ..config import plugin_config
 from ..message import (
+    JsonMsg,
     MessageDeserializer,
-    MessageSerializer,
+    ModelMessageSerializer,
     register_deserializer,
     register_serializer,
     serialize_message,
@@ -31,7 +33,15 @@ from ..utils import record_type, remove_timezone
 try:
     from nonebot.adapters.telegram import Bot, Message
     from nonebot.adapters.telegram.event import MessageEvent
+    from nonebot.adapters.telegram.message import (
+        Entity,
+        File,
+        MessageSegment,
+        Reply,
+        UnCombinFile,
+    )
     from nonebot.adapters.telegram.model import Message as TGMessage
+    from nonebot.adapters.telegram.model import User as TGUser
 
     adapter = SupportAdapter.telegram
 
@@ -86,7 +96,8 @@ try:
                 tg_message = type_validate_python(TGMessage, result)
                 chat = tg_message.chat
                 message_id = f"{chat.id}_{tg_message.message_id}"
-                message = Message.model_validate(result)
+                # Telegram's parser consumes fields from the API response in place.
+                message = Message.model_validate(deepcopy(result))
 
             elif api == "send_media_group":
                 tg_messages = [type_validate_python(TGMessage, res) for res in result]
@@ -96,7 +107,7 @@ try:
                 message_id = f"{chat.id}_{message_id}"
                 message = Message()
                 for res in result:
-                    message += Message.model_validate(res)
+                    message += Message.model_validate(deepcopy(res))
 
             else:
                 return
@@ -138,7 +149,7 @@ try:
                 db_session.add(record)
                 await db_session.commit()
 
-    class Serializer(MessageSerializer[Message]):
+    class Serializer(ModelMessageSerializer[Message]):
         pass
 
     class Deserializer(MessageDeserializer[Message]):
@@ -146,6 +157,26 @@ try:
         @override
         def get_message_class(cls) -> type[Message]:
             return Message
+
+        @classmethod
+        @override
+        def deserialize(cls, msg: JsonMsg) -> Message:
+            result = Message()
+            for seg in msg:
+                kind, data = seg["type"], seg["data"]
+                if "_length" in seg or "text" in data:
+                    if "user" in data:
+                        data = {**data, "user": TGUser.model_validate(data["user"])}
+                    result.append(Entity(kind, data, seg.get("_length", 0)))
+                elif kind == "reply":
+                    result.append(Reply(kind, data))
+                elif kind in ("sticker", "video_note"):
+                    result.append(UnCombinFile(kind, data))
+                elif "file" in data:
+                    result.append(File(kind, data))
+                else:
+                    result.append(MessageSegment(kind, data))
+            return result
 
     register_serializer(adapter, Serializer)
     register_deserializer(adapter, Deserializer)

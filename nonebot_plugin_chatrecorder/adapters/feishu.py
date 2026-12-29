@@ -30,6 +30,7 @@ from ..utils import record_type, remove_timezone
 
 try:
     from nonebot.adapters.feishu import Bot, Message, MessageEvent
+    from nonebot.adapters.feishu.models import Mention, UserId
 
     adapter = SupportAdapter.feishu
 
@@ -78,11 +79,22 @@ try:
             if e or not result:
                 return
 
-            if not (
-                api == "im/v1/messages" or re.match(r"im/v1/messages/\S+/reply", api)
+            if api in (
+                "rest.im.v1.message.async_create",
+                "rest.im.v1.message.async_reply",
+            ):
+                # Feishu 3.x returns a larkify Response for typed REST calls.
+                if not result.is_success or result.code:
+                    return
+                result = result.json()
+            elif data.get("method") != "POST" or not (
+                api == "im/v1/messages"
+                or re.fullmatch(r"im/v1/messages/[^/]+/reply", api)
             ):
                 return
 
+            if not isinstance(result, dict) or result.get("code"):
+                return
             result_data = result["data"]
             chat_id = result_data["chat_id"]
             resp = await get_chat_info(bot, chat_id)
@@ -92,6 +104,8 @@ try:
                 scene_type = SceneType.PRIVATE
             elif chat_mode == "group":
                 scene_type = SceneType.GROUP
+            else:
+                return
 
             session = Session(
                 self_id=bot.self_id,
@@ -104,7 +118,17 @@ try:
 
             msg_type = result_data["msg_type"]
             content = result_data["body"]["content"]
-            mentions = result_data.get("mentions")
+            # Both adapter generations accept event mentions. Send responses
+            # contain a flat open_id instead of the event's UserId object.
+            mentions = [
+                Mention(
+                    key=item["key"],
+                    id=UserId(open_id=item["id"], user_id="", union_id=""),
+                    name=item["name"],
+                    tenant_key=item["tenant_key"],
+                )
+                for item in result_data.get("mentions") or []
+            ]
             message = Message.deserialize(content, mentions, msg_type)
 
             record = MessageRecord(

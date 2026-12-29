@@ -187,7 +187,7 @@ async def test_record_send_msg(app: App):
             "disable_web_page_preview": None,
             "reply_markup": None,
         },
-        {
+        result := {
             "message_id": 1237,
             "from": {
                 "id": 2233,
@@ -205,6 +205,7 @@ async def test_record_send_msg(app: App):
             "text": "test call_api send_message",
         },
     )
+    assert result["text"] == "test call_api send_message"
     await check_record(
         Session(
             self_id="2233",
@@ -248,7 +249,7 @@ async def test_record_send_msg(app: App):
             "reply_to_message_id": None,
             "allow_sending_without_reply": None,
         },
-        [
+        media := [
             {
                 "message_id": 1238,
                 "from": {
@@ -303,6 +304,7 @@ async def test_record_send_msg(app: App):
             },
         ],
     )
+    assert [item["photo"][0]["file_id"] for item in media] == ["abcd", "bcde"]
     await check_record(
         Session(
             self_id="2233",

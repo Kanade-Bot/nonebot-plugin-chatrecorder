@@ -8,13 +8,8 @@ from nonebot.adapters.discord import (
     GuildMessageCreateEvent,
     Message,
 )
-from nonebot.adapters.discord.api.model import (
-    Channel,
-    MessageFlag,
-    MessageGet,
-    MessageType,
-    User,
-)
+from nonebot.adapters.discord.api.model import Channel, MessageGet, User
+from nonebot.adapters.discord.api.types import MessageFlag, MessageType
 from nonebot.adapters.discord.config import BotInfo
 from nonebot.compat import type_validate_python
 from nonebug.app import App
