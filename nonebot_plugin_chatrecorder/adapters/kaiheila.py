@@ -18,6 +18,7 @@ from typing_extensions import override
 
 from ..config import plugin_config
 from ..message import (
+    JsonMsg,
     MessageDeserializer,
     MessageSerializer,
     register_deserializer,
@@ -29,6 +30,7 @@ from ..utils import record_type, remove_timezone
 
 try:
     from nonebot.adapters.kaiheila import Bot, Message, MessageSegment
+    from nonebot.adapters.kaiheila import message as segments
     from nonebot.adapters.kaiheila.api.model import MessageCreateReturn
     from nonebot.adapters.kaiheila.event import MessageEvent
 
@@ -128,10 +130,33 @@ try:
         pass
 
     class Deserializer(MessageDeserializer[Message]):
+        _segments = {
+            "text": segments.Text,
+            "kmarkdown": segments.KMarkdown,
+            "card": segments.Card,
+            "image": segments.Image,
+            "video": segments.Video,
+            "audio": segments.Audio,
+            "file": segments.File,
+            "quote": segments.Quote,
+            "mention": segments.Mention,
+            "mention_role": segments.MentionRole,
+            "mention_all": segments.MentionAll,
+            "mention_here": segments.MentionHere,
+        }
+
         @classmethod
         @override
         def get_message_class(cls) -> type[Message]:
             return Message
+
+        @classmethod
+        @override
+        def deserialize(cls, msg: JsonMsg) -> Message:
+            return Message(
+                cls._segments.get(seg["type"], MessageSegment)(seg["type"], seg["data"])
+                for seg in msg
+            )
 
     register_serializer(adapter, Serializer)
     register_deserializer(adapter, Deserializer)

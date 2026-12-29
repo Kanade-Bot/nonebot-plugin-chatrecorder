@@ -4,6 +4,7 @@ from typing import Any, Generic, TypeVar
 from nonebot.adapters import Bot, Message
 from nonebot.compat import type_validate_python
 from nonebot_plugin_uninfo import SupportAdapter
+from pydantic import TypeAdapter
 
 from .exception import AdapterNotInstalled, AdapterNotSupported
 
@@ -15,6 +16,16 @@ class MessageSerializer(abc.ABC, Generic[TM]):
     @classmethod
     def serialize(cls, msg: TM) -> JsonMsg:
         return [seg.__dict__ for seg in msg]
+
+
+class ModelMessageSerializer(MessageSerializer[TM]):
+    """Convert nested adapter models to JSON-compatible message data."""
+
+    _adapter = TypeAdapter(JsonMsg)
+
+    @classmethod
+    def serialize(cls, msg: TM) -> JsonMsg:
+        return cls._adapter.dump_python(super().serialize(msg), mode="json")
 
 
 class MessageDeserializer(abc.ABC, Generic[TM]):

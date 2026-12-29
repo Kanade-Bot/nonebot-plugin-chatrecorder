@@ -23,6 +23,10 @@ async def check_record(
     from nonebot_plugin_uninfo.orm import get_session_model
     from sqlalchemy import select
 
+    from nonebot_plugin_chatrecorder.message import (
+        deserialize_message,
+        serialize_message,
+    )
     from nonebot_plugin_chatrecorder.model import MessageRecord
     from nonebot_plugin_chatrecorder.utils import remove_timezone
 
@@ -43,6 +47,9 @@ async def check_record(
         assert record.time == remove_timezone(time)
     assert record.message == message
     assert record.plain_text == plain_text
+    restored = deserialize_message(record_session.adapter, record.message)
+    assert restored.extract_plain_text() == plain_text
+    assert serialize_message(record_session.adapter, restored) == message
 
 
 async def assert_no_record(message_id: str):

@@ -80,11 +80,11 @@ try:
 
             channel = await get_channel(bot, result.channel_id)
             parent = None
-            if channel.type in [ChannelType.DM]:
+            if channel.type == ChannelType.DM:
                 scene_type = SceneType.PRIVATE
                 scene_id = (
                     str(channel.recipients[0].id)
-                    if channel.recipients != UNSET and channel.recipients
+                    if isinstance(channel.recipients, list) and channel.recipients
                     else ""
                 )
             else:

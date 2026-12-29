@@ -1,3 +1,4 @@
+import sys
 from datetime import datetime, timezone
 
 from nonebot import get_driver
@@ -401,4 +402,78 @@ async def test_record_send_msg(app: App):
             "om_6",
             serialize_message(bot, message),
             message.extract_plain_text(),
+        )
+
+
+async def test_record_sent_mention(app: App):
+    from nonebot_plugin_chatrecorder.adapters.feishu import record_send_msg
+
+    adapter = get_driver()._adapters[Adapter.get_name()]
+    ids = ["om_mention"]
+    payload = {
+        "code": 0,
+        "data": {
+            "chat_id": "oc_mentions",
+            "message_id": "om_mention",
+            "create_time": "123456000",
+            "body": {"content": '{"text": "hello @_user_1"}'},
+            "msg_type": "text",
+            "mentions": [
+                {
+                    "key": "@_user_1",
+                    "id_type": "open_id",
+                    "id": "ou_42",
+                    "name": "Alice",
+                    "tenant_key": "tenant",
+                }
+            ],
+        },
+    }
+    async with app.test_api() as ctx:
+        bot = ctx.create_bot(
+            base=Bot,
+            adapter=adapter,
+            self_id="2233",
+            bot_config=BOT_CONFIG,
+            bot_info=BOT_INFO,
+        )
+        ctx.should_call_api(
+            "im/v1/chats/oc_mentions",
+            {"method": "GET", "query": {"user_id_type": "open_id"}},
+            {"code": 0, "data": {"chat_mode": "group"}},
+        )
+        await record_send_msg(
+            bot, None, "im/v1/messages", {"method": "GET"}, {"data": {"items": []}}
+        )
+        await record_send_msg(bot, None, "im/v1/messages", {"method": "POST"}, payload)
+        if sys.version_info >= (3, 11):
+            import httpx2
+            from larkify import Response
+            from larkify.models.im.v1.message import (
+                CreateMessageResponse,
+                ReplyMessageResponse,
+            )
+
+            for method, model in [
+                ("create", CreateMessageResponse),
+                ("reply", ReplyMessageResponse),
+            ]:
+                ids.append(f"om_{method}")
+                payload["data"]["message_id"] = ids[-1]
+                result = Response(httpx2.Response(200, json=payload), model)
+                await record_send_msg(
+                    bot, None, f"rest.im.v1.message.async_{method}", {}, result
+                )
+
+    for message_id in ids:
+        await check_record(
+            None,
+            datetime.fromtimestamp(123456, timezone.utc),
+            "message_sent",
+            message_id,
+            [
+                {"type": "text", "data": {"text": "hello "}},
+                {"type": "at", "data": {"user_id": "ou_42"}},
+            ],
+            "hello ",
         )

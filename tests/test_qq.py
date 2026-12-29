@@ -6,7 +6,6 @@ from nonebot.adapters.qq.config import BotInfo
 from nonebot.adapters.qq.event import (
     C2CMessageCreateEvent,
     DirectMessageCreateEvent,
-    EventType,
     GroupAtMessageCreateEvent,
     MessageCreateEvent,
 )
@@ -24,55 +23,65 @@ from .utils import check_record
 
 
 def fake_message_create_event(content: str, id: str) -> MessageCreateEvent:
-    return MessageCreateEvent(
-        __type__=EventType.MESSAGE_CREATE,
-        id=id,
-        timestamp=datetime(
-            2023, 7, 30, 8, 0, 0, 0, tzinfo=timezone(timedelta(hours=8))
-        ),
-        channel_id="6677",
-        guild_id="5566",
-        author=User(id="3344"),
-        content=content,
+    return MessageCreateEvent.model_validate(
+        {
+            "id": id,
+            "timestamp": datetime(
+                2023, 7, 30, 8, 0, 0, 0, tzinfo=timezone(timedelta(hours=8))
+            ),
+            "channel_id": "6677",
+            "guild_id": "5566",
+            "author": User(id="3344"),
+            "content": content,
+        }
     )
 
 
 def fake_direct_message_create_event(content: str, id: str) -> DirectMessageCreateEvent:
-    return DirectMessageCreateEvent(
-        __type__=EventType.DIRECT_MESSAGE_CREATE,
-        id=id,
-        timestamp=datetime(
-            2023, 7, 30, 8, 0, 0, 0, tzinfo=timezone(timedelta(hours=8))
-        ),
-        channel_id="6677",
-        guild_id="5566",
-        author=User(id="3344"),
-        content=content,
+    return DirectMessageCreateEvent.model_validate(
+        {
+            "id": id,
+            "timestamp": datetime(
+                2023, 7, 30, 8, 0, 0, 0, tzinfo=timezone(timedelta(hours=8))
+            ),
+            "channel_id": "6677",
+            "guild_id": "5566",
+            "author": User(id="3344"),
+            "content": content,
+        }
     )
 
 
 def fake_group_at_message_create_event(
     content: str, id: str
 ) -> GroupAtMessageCreateEvent:
-    return GroupAtMessageCreateEvent(
-        __type__=EventType.GROUP_AT_MESSAGE_CREATE,
-        id=id,
-        timestamp="2023-11-06T13:37:18+08:00",
-        group_openid="195747FDF0D845E98CF3886C5C7ED328",
-        author=GroupMemberAuthor(
-            id="3344", member_openid="8BE608110EAA4328A1883DEF239F5580"
-        ),
-        content=content,
+    return GroupAtMessageCreateEvent.model_validate(
+        {
+            "id": id,
+            "timestamp": "2023-11-06T13:37:18+08:00",
+            "group_id": "1122",
+            "group_openid": "195747FDF0D845E98CF3886C5C7ED328",
+            "author": GroupMemberAuthor(
+                id="3344",
+                bot=False,
+                member_openid="8BE608110EAA4328A1883DEF239F5580",
+                member_role="member",
+            ),
+            "content": content,
+        }
     )
 
 
 def fake_c2c_message_create_event(content: str, id: str) -> C2CMessageCreateEvent:
-    return C2CMessageCreateEvent(
-        __type__=EventType.C2C_MESSAGE_CREATE,
-        id=id,
-        timestamp="2023-11-06T13:37:18+08:00",
-        author=FriendAuthor(id="3344", user_openid="451368C569A1401D87172E9435EE8663"),
-        content=content,
+    return C2CMessageCreateEvent.model_validate(
+        {
+            "id": id,
+            "timestamp": "2023-11-06T13:37:18+08:00",
+            "author": FriendAuthor(
+                id="3344", user_openid="451368C569A1401D87172E9435EE8663"
+            ),
+            "content": content,
+        }
     )
 
 
@@ -102,7 +111,7 @@ async def test_record_recv_msg(app: App):
             base=Bot,
             adapter=adapter,
             self_id="2233",
-            bot_info=BotInfo(id="2233", token="", secret=""),
+            bot_info=BotInfo(id="2233", secret=""),
         )
 
     event = fake_message_create_event(msg, msg_id)
@@ -200,7 +209,7 @@ async def test_record_send_msg(app: App):
             base=Bot,
             adapter=adapter,
             self_id="2233",
-            bot_info=BotInfo(id="2233", token="", secret=""),
+            bot_info=BotInfo(id="2233", secret=""),
         )
 
     await record_send_msg(

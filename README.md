@@ -10,8 +10,8 @@ _✨ [Nonebot2](https://github.com/nonebot/nonebot2) 聊天记录插件 ✨_
 
 <p align="center">
   <img src="https://img.shields.io/github/license/noneplugin/nonebot-plugin-chatrecorder" alt="license">
-  <img src="https://img.shields.io/badge/python-3.9+-blue.svg" alt="Python">
-  <img src="https://img.shields.io/badge/nonebot-2.3.0+-red.svg" alt="NoneBot">
+  <img src="https://img.shields.io/badge/python-3.10+-blue.svg" alt="Python">
+  <img src="https://img.shields.io/badge/nonebot-2.5.0+-red.svg" alt="NoneBot">
   <a href="https://pypi.org/project/nonebot-plugin-chatrecorder">
     <img src="https://badgen.net/pypi/v/nonebot-plugin-chatrecorder" alt="pypi">
   </a>
@@ -34,6 +34,13 @@ nb plugin install nonebot_plugin_chatrecorder
 ```shell
 pip install nonebot_plugin_chatrecorder
 ```
+
+| Python      | NoneBot 最低版本 | uninfo 最低版本 |
+| ----------- | ---------------- | --------------- |
+| 3.10        | 2.5.0            | 0.11.2          |
+| 3.11 及以上 | 2.6.0            | 0.12.0          |
+
+默认安装包含 SQLite 驱动。使用 PostgreSQL 或 MySQL 时，请按 [NoneBot ORM 文档](https://github.com/nonebot/plugin-orm) 安装相应驱动并配置数据库。
 
 ### 配置项
 
@@ -181,6 +188,16 @@ async def _(session: Uninfo):
 - [x] DoDo
 - [x] Satori
 - [x] QQ
+
+### 本地开发
+
+```shell
+uv sync --locked
+uv run --locked pytest
+uv build
+```
+
+测试默认使用临时 SQLite 数据库。也可将 `CHATRECORDER_TEST_DATABASE_URL` 指向专用的 PostgreSQL 或 MySQL 测试库，测试会清空相关表。
 
 ### 鸣谢
 
